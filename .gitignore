@@ -1,0 +1,32 @@
+# Build directories
+build/
+build-*/
+cmake-build-*/
+out/
+
+# Local Supabase credentials (NEVER commit real keys)
+config/supabase.json
+*.local.json
+.env
+
+# Qt Creator & VS Code local state
+*.user
+*.user.*
+CMakeLists.txt.user*
+.vscode/ipch/
+.qtcreator/
+
+# Compiled artifacts
+*.exe
+*.dll
+*.obj
+*.o
+*.pdb
+*.ilk
+*.qm
+moc_*.cpp
+qrc_*.cpp
+
+# OS junk
+.DS_Store
+Thumbs.db
