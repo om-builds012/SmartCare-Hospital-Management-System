@@ -308,15 +308,31 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             spacing: 10
 
-            // Honest database status chip (hidden on very compact widths)
+            // Live database status chip (hidden on very compact widths)
             Rectangle {
                 visible: root.width >= 1180
                 height: 28
                 width: dbChipRow.implicitWidth + 18
                 radius: Theme.radiusPill
-                color: Qt.rgba(245/255, 158/255, 11/255, 0.16)
+                color: supabaseClient.isConnected
+                    ? Qt.rgba(16/255, 185/255, 129/255, 0.18)
+                    : (supabaseClient.isBusy
+                        ? Qt.rgba(59/255, 130/255, 246/255, 0.20)
+                        : (supabaseClient.isReachable
+                            ? Qt.rgba(20/255, 184/255, 166/255, 0.18)
+                            : (supabaseClient.connectionState === "Connection Failed"
+                                ? Qt.rgba(239/255, 68/255, 68/255, 0.20)
+                                : Qt.rgba(245/255, 158/255, 11/255, 0.16))))
                 border.width: 1
-                border.color: Qt.rgba(251/255, 191/255, 36/255, 0.40)
+                border.color: supabaseClient.isConnected
+                    ? Qt.rgba(52/255, 211/255, 153/255, 0.45)
+                    : (supabaseClient.isBusy
+                        ? Qt.rgba(96/255, 165/255, 250/255, 0.45)
+                        : (supabaseClient.isReachable
+                            ? Qt.rgba(45/255, 212/255, 191/255, 0.45)
+                            : (supabaseClient.connectionState === "Connection Failed"
+                                ? Qt.rgba(248/255, 113/255, 113/255, 0.45)
+                                : Qt.rgba(251/255, 191/255, 36/255, 0.40))))
                 anchors.verticalCenter: parent.verticalCenter
 
                 Row {
@@ -328,13 +344,25 @@ Rectangle {
                         width: 7
                         height: 7
                         radius: 4
-                        color: "#FBBF24"
+                        color: supabaseClient.isConnected
+                            ? "#34D399"
+                            : (supabaseClient.isBusy
+                                ? "#60A5FA"
+                                : (supabaseClient.isReachable
+                                    ? "#2DD4BF"
+                                    : (supabaseClient.connectionState === "Connection Failed"
+                                        ? "#F87171"
+                                        : "#FBBF24")))
                         anchors.verticalCenter: parent.verticalCenter
                     }
 
                     Text {
-                        text: "Preview · DB Pending"
-                        color: "#FEF3C7"
+                        text: "DB · " + supabaseClient.connectionState
+                        color: supabaseClient.isConnected
+                            ? "#D1FAE5"
+                            : (supabaseClient.connectionState === "Connection Failed"
+                                ? "#FEE2E2"
+                                : "#FEF3C7")
                         font.family: Theme.fontFamily
                         font.pixelSize: 11
                         font.weight: Font.DemiBold
@@ -344,6 +372,7 @@ Rectangle {
 
                 MouseArea {
                     anchors.fill: parent
+                    enabled: !supabaseClient.isBusy
                     cursorShape: Qt.PointingHandCursor
                     onClicked: supabaseClient.checkConnection()
                 }
@@ -644,8 +673,29 @@ Rectangle {
                             }
 
                             StatusBadge {
-                                text: appController.currentUserRole + " · UI Preview"
-                                variant: "teal"
+                                text: appController.isRealAuth
+                                    ? (appController.currentUserRole + " · Supabase Auth")
+                                    : (appController.currentUserRole + " · UI Preview")
+                                variant: appController.isRealAuth ? "success" : "warning"
+                                showDot: true
+                            }
+
+                            Text {
+                                text: "Allowed modules: " + accessControl.allowedPageCount + " / 14"
+                                color: Theme.textLight
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.textXs
+                                topPadding: 4
+                            }
+
+                            Text {
+                                text: accessControl.permissionSummary
+                                color: Theme.textMuted
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 10
+                                width: parent.width - 16
+                                wrapMode: Text.WordWrap
+                                lineHeight: 1.25
                             }
                         }
 

@@ -14,7 +14,7 @@ ApplicationWindow {
     height: 820
     minimumWidth: 1024
     minimumHeight: 680
-    title: "SmartCare – Integrated Hospital Management System (Phase 1)"
+    title: "SmartCare – Integrated Hospital Management System (Phase 2C)"
     color: Theme.bgPage
 
     // Toast notification state
@@ -96,7 +96,9 @@ ApplicationWindow {
     ConfirmDialog {
         id: signOutDialog
         titleText: "Sign out of SmartCare?"
-        bodyText: "You will return to the welcome/login screen. Phase 1 preview mode does not persist local session records."
+        bodyText: appController.isRealAuth
+            ? "Your Supabase Auth session will be revoked and local in-memory tokens will be cleared."
+            : "You will return to the welcome/login screen. Preview mode does not create a real Supabase session."
         confirmLabel: "Sign Out"
         destructive: true
         onConfirmed: {

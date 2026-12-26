@@ -88,8 +88,10 @@ Flickable {
 
                     Text {
                         text: "Role: " + appController.currentUserRole
-                              + "  •  Supabase status: " + supabaseClient.connectionState
-                              + ". Statistics below will populate from live PostgreSQL records in Phase 2."
+                              + "  •  " + dashboardService.roleDashboardTitle
+                              + (dashboardService.lastUpdatedText.length > 0
+                                 ? "  •  Updated " + dashboardService.lastUpdatedText
+                                 : "")
                         color: Theme.textOnDarkMuted
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.textBase
@@ -114,6 +116,7 @@ Flickable {
                                 { id: "appointments", label: "Appointments", icon: "appointments" }
                             ]
                             delegate: Rectangle {
+                                visible: accessControl.canAccessPage(modelData.id)
                                 height: 38
                                 width: qBtnRow.implicitWidth + 24
                                 radius: Theme.radiusSm
@@ -163,6 +166,7 @@ Flickable {
                                 { id: "billing", label: "Billing", icon: "billing" }
                             ]
                             delegate: Rectangle {
+                                visible: accessControl.canAccessPage(modelData.id)
                                 height: 36
                                 width: qBtnRow2.implicitWidth + 24
                                 radius: Theme.radiusSm
@@ -207,118 +211,153 @@ Flickable {
             }
         }
 
-        // 2) Honest KPI Summary Grid (8 core hospital metrics)
+        // 2) Live Dashboard Controls & Diagnostics Banner
+        Row {
+            width: parent.width
+            spacing: 12
+
+            Column {
+                width: parent.width - refreshBtn.width - 12
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 2
+
+                Text {
+                    text: dashboardService.roleDashboardTitle
+                    color: Theme.navyDeep
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.textLg
+                    font.weight: Font.Bold
+                }
+
+                Text {
+                    text: dashboardService.statusSummary
+                    color: dashboardService.errorCount > 0
+                        ? Theme.warningText
+                        : Theme.textMuted
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.textSm
+                }
+            }
+
+            Rectangle {
+                id: refreshBtn
+                height: 36
+                width: refreshRow.implicitWidth + 24
+                radius: Theme.radiusSm
+                color: dashboardService.isLoading
+                    ? Theme.borderStrong
+                    : (refreshMouse.containsMouse ? Theme.tealDark : Theme.teal)
+                anchors.verticalCenter: parent.verticalCenter
+                Behavior on color { ColorAnimation { duration: Theme.animFast } }
+
+                Row {
+                    id: refreshRow
+                    anchors.centerIn: parent
+                    spacing: 6
+
+                    AppIcon {
+                        width: 14
+                        height: 14
+                        name: "database"
+                        color: Theme.white
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+
+                    Text {
+                        text: dashboardService.isLoading
+                            ? "Refreshing..."
+                            : (dashboardService.errorCount > 0 ? "Retry Sync" : "Refresh Data")
+                        color: Theme.white
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.textSm
+                        font.weight: Font.DemiBold
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+
+                MouseArea {
+                    id: refreshMouse
+                    anchors.fill: parent
+                    enabled: !dashboardService.isLoading && appController.isRealAuth
+                    hoverEnabled: true
+                    cursorShape: (dashboardService.isLoading || !appController.isRealAuth)
+                        ? Qt.ArrowCursor : Qt.PointingHandCursor
+                    onClicked: dashboardService.refresh()
+                }
+            }
+        }
+
+        // Honest RLS / Schema / Network error summary (shown only when errors occur)
+        Rectangle {
+            visible: dashboardService.diagnostics.length > 0 || dashboardService.globalError.length > 0
+            width: parent.width
+            height: diagCol.implicitHeight + 24
+            radius: Theme.radiusMd
+            color: Theme.warningBg
+            border.width: 1
+            border.color: "#FDE68A"
+
+            Column {
+                id: diagCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 12
+                spacing: 4
+
+                Text {
+                    text: "Dashboard Data Diagnostics (RLS / Schema / Network)"
+                    color: Theme.warningText
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.textSm
+                    font.weight: Font.Bold
+                }
+
+                Repeater {
+                    model: dashboardService.diagnostics
+                    delegate: Text {
+                        text: "• " + modelData
+                        color: Theme.warningText
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.textXs
+                        width: parent.width
+                        wrapMode: Text.WordWrap
+                    }
+                }
+            }
+        }
+
+        // 3) Role-Aware Live KPI Summary Grid
         Grid {
             id: kpiGrid
             width: parent.width
-            columns: width >= 1120 ? 4 : (width >= 760 ? 2 : 1)
+            columns: {
+                var n = dashboardService.kpiCards.length
+                if (width < 760) return 1
+                if (width < 1120) return Math.min(2, Math.max(1, n))
+                if (n <= 3 && n > 0) return n
+                return 4
+            }
             columnSpacing: 16
             rowSpacing: 16
 
             readonly property real cardWidth: (width - (columns - 1) * columnSpacing) / columns
 
-            StatCard {
-                width: kpiGrid.cardWidth
-                label: "Total Registered Patients"
-                valueText: "--"
-                caption: "Synced from patients table (Phase 2)"
-                iconName: "patients"
-                accentColor: Theme.teal
-                badgeText: "Pending DB"
-                badgeVariant: "warning"
-                clickable: true
-                onClicked: navManager.navigateTo("patients")
-            }
+            Repeater {
+                model: dashboardService.kpiCards
 
-            StatCard {
-                width: kpiGrid.cardWidth
-                label: "Total Doctors"
-                valueText: "--"
-                caption: "Synced from doctors table (Phase 2)"
-                iconName: "doctors"
-                accentColor: "#0284C7"
-                badgeText: "Pending DB"
-                badgeVariant: "warning"
-                clickable: true
-                onClicked: navManager.navigateTo("doctors")
-            }
-
-            StatCard {
-                width: kpiGrid.cardWidth
-                label: "Today's Appointments"
-                valueText: "--"
-                caption: "Synced from appointments table (Phase 3)"
-                iconName: "appointments"
-                accentColor: "#0F766E"
-                badgeText: "Pending DB"
-                badgeVariant: "warning"
-                clickable: true
-                onClicked: navManager.navigateTo("appointments")
-            }
-
-            StatCard {
-                width: kpiGrid.cardWidth
-                label: "Currently Admitted Patients"
-                valueText: "--"
-                caption: "Synced from admissions table (Phase 4)"
-                iconName: "ipd"
-                accentColor: "#2563EB"
-                badgeText: "Pending DB"
-                badgeVariant: "neutral"
-                clickable: true
-                onClicked: navManager.navigateTo("ipd")
-            }
-
-            StatCard {
-                width: kpiGrid.cardWidth
-                label: "Available Beds"
-                valueText: "--"
-                caption: "Synced from beds table (Phase 4)"
-                iconName: "beds"
-                accentColor: Theme.success
-                badgeText: "Pending DB"
-                badgeVariant: "neutral"
-                clickable: true
-                onClicked: navManager.navigateTo("beds")
-            }
-
-            StatCard {
-                width: kpiGrid.cardWidth
-                label: "Occupied Beds"
-                valueText: "--"
-                caption: "Synced from beds table (Phase 4)"
-                iconName: "emergency"
-                accentColor: Theme.danger
-                badgeText: "Pending DB"
-                badgeVariant: "neutral"
-                clickable: true
-                onClicked: navManager.navigateTo("beds")
-            }
-
-            StatCard {
-                width: kpiGrid.cardWidth
-                label: "Revenue Statistics"
-                valueText: "--"
-                caption: "Synced from payments table (Phase 5)"
-                iconName: "billing"
-                accentColor: "#0D9488"
-                badgeText: "Pending DB"
-                badgeVariant: "neutral"
-                clickable: true
-                onClicked: navManager.navigateTo("billing")
-            }
-
-            StatCard {
-                width: kpiGrid.cardWidth
-                label: "Pending Lab Requests"
-                valueText: "--"
-                caption: "Synced from lab_tests table (Phase 4)"
-                iconName: "laboratory"
-                accentColor: "#0891B2"
-                badgeText: "Pending DB"
-                badgeVariant: "neutral"
-                clickable: true
-                onClicked: navManager.navigateTo("laboratory")
+                delegate: StatCard {
+                    width: kpiGrid.cardWidth
+                    label: modelData.label
+                    valueText: modelData.valueText
+                    caption: modelData.caption
+                    iconName: modelData.iconName
+                    accentColor: modelData.accentColor
+                    badgeText: modelData.badgeText
+                    badgeVariant: modelData.badgeVariant
+                    clickable: modelData.clickable && accessControl.canAccessPage(modelData.targetPage)
+                    onClicked: navManager.navigateTo(modelData.targetPage)
+                }
             }
         }
 
@@ -400,7 +439,7 @@ Flickable {
 
                         Column {
                             anchors.centerIn: parent
-                            width: Math.min(parent.width - 48, 360)
+                            width: Math.min(parent.width - 48, 460)
                             spacing: 10
 
                             Rectangle {
@@ -422,7 +461,11 @@ Flickable {
                             }
 
                             Text {
-                                text: "Charts waiting for live database records"
+                                text: supabaseClient.isConnected
+                                    ? "Supabase Connected · Live KPIs Active"
+                                    : (supabaseClient.isReachable
+                                        ? "Supabase Reachable · Sign-In Active"
+                                        : "Charts waiting for live database records")
                                 color: Theme.navyDeep
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.textMd
@@ -432,8 +475,10 @@ Flickable {
                             }
 
                             Text {
-                                text: "SmartCare never displays fake analytics as real hospital data. Connect Supabase PostgreSQL in Phase 2 to enable live charts."
-                                color: Theme.textMuted
+                                text: supabaseClient.lastCheckSummary
+                                color: supabaseClient.connectionState === "Connection Failed"
+                                    ? Theme.dangerText
+                                    : Theme.textMuted
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.textSm
                                 horizontalAlignment: Text.AlignHCenter
@@ -442,29 +487,64 @@ Flickable {
                                 lineHeight: 1.35
                             }
 
-                            Rectangle {
+                            Row {
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                height: 34
-                                width: dbBtnLbl.implicitWidth + 28
-                                radius: Theme.radiusSm
-                                color: dbBtnMouse.containsMouse ? Theme.tealDark : Theme.teal
+                                spacing: 10
 
-                                Text {
-                                    id: dbBtnLbl
-                                    anchors.centerIn: parent
-                                    text: "Check Connection Status"
-                                    color: Theme.white
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: Theme.textSm
-                                    font.weight: Font.DemiBold
+                                Rectangle {
+                                    height: 34
+                                    width: dbBtnLbl.implicitWidth + 28
+                                    radius: Theme.radiusSm
+                                    color: supabaseClient.isBusy
+                                        ? Theme.borderStrong
+                                        : (dbBtnMouse.containsMouse ? Theme.tealDark : Theme.teal)
+
+                                    Text {
+                                        id: dbBtnLbl
+                                        anchors.centerIn: parent
+                                        text: supabaseClient.isBusy ? "Checking..." : "Test Connection"
+                                        color: Theme.white
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.textSm
+                                        font.weight: Font.DemiBold
+                                    }
+
+                                    MouseArea {
+                                        id: dbBtnMouse
+                                        anchors.fill: parent
+                                        enabled: !supabaseClient.isBusy
+                                        hoverEnabled: true
+                                        cursorShape: supabaseClient.isBusy ? Qt.ArrowCursor : Qt.PointingHandCursor
+                                        onClicked: supabaseClient.checkConnection()
+                                    }
                                 }
 
-                                MouseArea {
-                                    id: dbBtnMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: supabaseClient.checkConnection()
+                                Rectangle {
+                                    height: 34
+                                    width: reloadLbl.implicitWidth + 22
+                                    radius: Theme.radiusSm
+                                    color: reloadMouse.containsMouse ? Theme.mintSoft : Theme.white
+                                    border.width: 1
+                                    border.color: Theme.teal
+
+                                    Text {
+                                        id: reloadLbl
+                                        anchors.centerIn: parent
+                                        text: "Reload Config"
+                                        color: Theme.tealDark
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.textSm
+                                        font.weight: Font.DemiBold
+                                    }
+
+                                    MouseArea {
+                                        id: reloadMouse
+                                        anchors.fill: parent
+                                        enabled: !supabaseClient.isBusy
+                                        hoverEnabled: true
+                                        cursorShape: supabaseClient.isBusy ? Qt.ArrowCursor : Qt.PointingHandCursor
+                                        onClicked: supabaseClient.reloadAndCheck()
+                                    }
                                 }
                             }
                         }

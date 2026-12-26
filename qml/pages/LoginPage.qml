@@ -181,8 +181,9 @@ Item {
                         spacing: 6
 
                         StatusBadge {
-                            text: "Phase 1 · UI Foundation"
-                            variant: "info"
+                            text: "Phase 2B · Supabase Auth"
+                            variant: "teal"
+                            showDot: true
                         }
 
                         Text {
@@ -194,7 +195,7 @@ Item {
                         }
 
                         Text {
-                            text: "Sign in to explore the SmartCare interface. Real Supabase Auth connects in Phase 2."
+                            text: "Sign in with your SmartCare Supabase account. Access is verified against your role in public.profiles."
                             color: Theme.textMuted
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.textBase
@@ -204,41 +205,25 @@ Item {
                         }
                     }
 
-                    // Role preview selector
-                    Column {
+                    // Config warning notice (only when supabase.json missing/invalid)
+                    Rectangle {
+                        visible: !appConfig.isConfigured
                         width: parent.width
-                        spacing: 6
+                        height: cfgWarnText.implicitHeight + 14
+                        radius: Theme.radiusSm
+                        color: Theme.warningBg
+                        border.width: 1
+                        border.color: "#FDE68A"
 
                         Text {
-                            text: "Preview Role"
-                            color: Theme.textSecondary
+                            id: cfgWarnText
+                            anchors.centerIn: parent
+                            width: parent.width - 20
+                            text: appConfig.statusMessage
+                            color: Theme.warningText
                             font.family: Theme.fontFamily
-                            font.pixelSize: Theme.textSm
-                            font.weight: Font.DemiBold
-                        }
-
-                        ComboBox {
-                            id: roleBox
-                            width: parent.width
-                            height: 42
-                            model: appController.availableRoles
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.textBase
-
-                            background: Rectangle {
-                                radius: Theme.radiusSm
-                                color: Theme.white
-                                border.width: 1
-                                border.color: roleBox.activeFocus ? Theme.teal : Theme.borderStrong
-                            }
-
-                            contentItem: Text {
-                                leftPadding: 14
-                                text: roleBox.displayText
-                                color: Theme.textPrimary
-                                font: roleBox.font
-                                verticalAlignment: Text.AlignVCenter
-                            }
+                            font.pixelSize: Theme.textXs
+                            wrapMode: Text.WordWrap
                         }
                     }
 
@@ -277,8 +262,8 @@ Item {
                                 id: emailField
                                 anchors.fill: parent
                                 anchors.leftMargin: 34
-                                placeholderText: "name@smartcare.org"
-                                text: "admin@smartcare.local"
+                                placeholderText: "name@hospital.org"
+                                enabled: !appController.isAuthBusy
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.textBase
                                 color: Theme.textPrimary
@@ -327,6 +312,7 @@ Item {
                                 anchors.leftMargin: 34
                                 anchors.rightMargin: 56
                                 placeholderText: "Enter password (min. 6 chars)"
+                                enabled: !appController.isAuthBusy
                                 echoMode: root.showPassword ? TextInput.Normal : TextInput.Password
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.textBase
@@ -334,7 +320,7 @@ Item {
                                 background: Item {}
                                 selectByMouse: true
                                 onTextChanged: appController.clearError()
-                                onAccepted: appController.signInPreview(emailField.text, passField.text, roleBox.currentText)
+                                onAccepted: appController.signInWithSupabase(emailField.text, passField.text)
                             }
 
                             Text {
@@ -378,19 +364,43 @@ Item {
                         }
                     }
 
-                    // Primary Sign In Button
+                    // Loading status feedback
+                    Rectangle {
+                        visible: appController.isAuthBusy && appController.authStatusMessage.length > 0
+                        width: parent.width
+                        height: statusTxt.implicitHeight + 14
+                        radius: Theme.radiusSm
+                        color: Theme.infoBg
+                        border.width: 1
+                        border.color: "#BFDBFE"
+
+                        Text {
+                            id: statusTxt
+                            anchors.centerIn: parent
+                            width: parent.width - 24
+                            text: appController.authStatusMessage
+                            color: Theme.infoText
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.textXs
+                            wrapMode: Text.WordWrap
+                        }
+                    }
+
+                    // Primary Real Supabase Sign In Button
                     Rectangle {
                         width: parent.width
                         height: 46
                         radius: Theme.radiusSm
-                        color: signInMouse.pressed
-                            ? "#0B5E58"
-                            : (signInMouse.containsMouse ? Theme.tealDark : Theme.teal)
+                        color: appController.isAuthBusy
+                            ? Theme.borderStrong
+                            : (signInMouse.pressed
+                                ? "#0B5E58"
+                                : (signInMouse.containsMouse ? Theme.tealDark : Theme.teal))
                         Behavior on color { ColorAnimation { duration: Theme.animFast } }
 
                         Text {
                             anchors.centerIn: parent
-                            text: "Sign In (Preview Mode)"
+                            text: appController.isAuthBusy ? "Signing in..." : "Sign In"
                             color: Theme.white
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.textMd
@@ -400,38 +410,103 @@ Item {
                         MouseArea {
                             id: signInMouse
                             anchors.fill: parent
+                            enabled: !appController.isAuthBusy
                             hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: appController.signInPreview(
-                                emailField.text, passField.text, roleBox.currentText
+                            cursorShape: appController.isAuthBusy ? Qt.ArrowCursor : Qt.PointingHandCursor
+                            onClicked: appController.signInWithSupabase(
+                                emailField.text, passField.text
                             )
                         }
                     }
 
-                    // Quick UI Preview Bypass for Beginners
-                    Rectangle {
+                    // Visual divider separating real auth from development preview mode
+                    Row {
                         width: parent.width
-                        height: 42
-                        radius: Theme.radiusSm
-                        color: previewMouse.containsMouse ? Theme.mintSoft : Theme.white
-                        border.width: 1
-                        border.color: Theme.teal
+                        spacing: 10
 
-                        Text {
-                            anchors.centerIn: parent
-                            text: "Explore Dashboard UI Preview"
-                            color: Theme.tealDark
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.textBase
-                            font.weight: Font.DemiBold
+                        Rectangle {
+                            width: (parent.width - devDivTxt.implicitWidth - 20) / 2
+                            height: 1
+                            color: Theme.border
+                            anchors.verticalCenter: parent.verticalCenter
                         }
 
-                        MouseArea {
-                            id: previewMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: appController.enterUiPreview(roleBox.currentText)
+                        Text {
+                            id: devDivTxt
+                            text: "DEV PREVIEW ONLY"
+                            color: Theme.textLight
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 10
+                            font.weight: Font.DemiBold
+                            font.letterSpacing: 0.6
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+
+                        Rectangle {
+                            width: (parent.width - devDivTxt.implicitWidth - 20) / 2
+                            height: 1
+                            color: Theme.border
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
+
+                    // Separate Development Preview Mode (offline role preview — never issues tokens)
+                    Row {
+                        width: parent.width
+                        spacing: 8
+
+                        ComboBox {
+                            id: roleBox
+                            width: parent.width * 0.48
+                            height: 40
+                            enabled: !appController.isAuthBusy
+                            model: appController.availableRoles
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.textSm
+
+                            background: Rectangle {
+                                radius: Theme.radiusSm
+                                color: Theme.white
+                                border.width: 1
+                                border.color: roleBox.activeFocus ? Theme.teal : Theme.borderStrong
+                            }
+
+                            contentItem: Text {
+                                leftPadding: 10
+                                rightPadding: 22
+                                text: roleBox.displayText
+                                color: Theme.textPrimary
+                                font: roleBox.font
+                                verticalAlignment: Text.AlignVCenter
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        Rectangle {
+                            width: parent.width * 0.52 - 8
+                            height: 40
+                            radius: Theme.radiusSm
+                            color: previewMouse.containsMouse ? Theme.warningBg : Theme.white
+                            border.width: 1
+                            border.color: Theme.warning
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: "UI Preview Mode"
+                                color: Theme.warningText
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.textSm
+                                font.weight: Font.DemiBold
+                            }
+
+                            MouseArea {
+                                id: previewMouse
+                                anchors.fill: parent
+                                enabled: !appController.isAuthBusy
+                                hoverEnabled: true
+                                cursorShape: appController.isAuthBusy ? Qt.ArrowCursor : Qt.PointingHandCursor
+                                onClicked: appController.enterUiPreview(roleBox.currentText)
+                            }
                         }
                     }
 

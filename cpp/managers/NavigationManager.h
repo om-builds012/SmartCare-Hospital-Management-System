@@ -7,24 +7,27 @@
 #include <QVariantList>
 #include <QVariantMap>
 
+class AccessControl;
+
 /**
  * @brief Manages top horizontal navigation across all 14 SmartCare modules.
  *
  * Keeps page metadata, active route, parent dropdown group highlighting,
- * and back navigation history centralized in C++ instead of hardcoded across QML files.
+ * back navigation history, and RBAC route guards centralized in C++.
  */
 class NavigationManager : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QString currentPageId READ currentPageId NOTIFY currentPageChanged)
     Q_PROPERTY(QVariantMap currentPageInfo READ currentPageInfo NOTIFY currentPageChanged)
-    Q_PROPERTY(QVariantList primaryPages READ primaryPages CONSTANT)
-    Q_PROPERTY(QVariantList groupedMenus READ groupedMenus CONSTANT)
-    Q_PROPERTY(QVariantList allPages READ allPages CONSTANT)
+    Q_PROPERTY(QVariantList primaryPages READ primaryPages NOTIFY navigationChanged)
+    Q_PROPERTY(QVariantList groupedMenus READ groupedMenus NOTIFY navigationChanged)
+    Q_PROPERTY(QVariantList allPages READ allPages NOTIFY navigationChanged)
     Q_PROPERTY(bool canGoBack READ canGoBack NOTIFY currentPageChanged)
 
 public:
-    explicit NavigationManager(QObject *parent = nullptr);
+    explicit NavigationManager(AccessControl *accessControl = nullptr,
+                               QObject *parent = nullptr);
 
     QString currentPageId() const { return m_currentPageId; }
     QVariantMap currentPageInfo() const;
@@ -37,16 +40,22 @@ public:
     Q_INVOKABLE void goBack();
     Q_INVOKABLE void resetToDashboard();
     Q_INVOKABLE bool isGroupActive(const QString &groupId) const;
+    Q_INVOKABLE bool canAccessPage(const QString &pageId) const;
     Q_INVOKABLE QVariantMap pageInfoById(const QString &pageId) const;
 
 signals:
     void currentPageChanged(const QString &pageId);
+    void navigationChanged();
+    void accessDenied(const QString &pageId, const QString &pageTitle, const QString &role);
 
 private:
     void buildNavigationCatalog();
+    void rebuildFilteredMenus();
 
+    AccessControl *m_accessControl = nullptr;
     QString m_currentPageId = QStringLiteral("dashboard");
     QStringList m_history;
+    QVariantList m_catalogPages;
     QVariantList m_allPages;
     QVariantList m_primaryPages;
     QVariantList m_groupedMenus;

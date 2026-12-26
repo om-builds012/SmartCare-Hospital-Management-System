@@ -10,6 +10,7 @@ import SmartCare
 Flickable {
     id: root
     property var pageInfo: ({})
+    readonly property bool isAuthorized: !pageInfo.id || accessControl.canAccessPage(pageInfo.id)
 
     contentWidth: width
     contentHeight: contentCol.implicitHeight + 56
@@ -84,8 +85,91 @@ Flickable {
             }
         }
 
+        // Defense-in-depth RBAC guard (in addition to hidden nav & NavigationManager check)
+        Rectangle {
+            visible: !root.isAuthorized
+            width: parent.width
+            height: restrictedCol.implicitHeight + 64
+            radius: Theme.radiusXl
+            color: Theme.white
+            border.width: 1
+            border.color: "#FECACA"
+
+            Column {
+                id: restrictedCol
+                anchors.centerIn: parent
+                width: Math.min(parent.width - 64, 460)
+                spacing: 12
+
+                Rectangle {
+                    width: 56
+                    height: 56
+                    radius: 28
+                    color: Theme.dangerBg
+                    border.width: 1
+                    border.color: "#FECACA"
+                    anchors.horizontalCenter: parent.horizontalCenter
+
+                    AppIcon {
+                        anchors.centerIn: parent
+                        width: 26
+                        height: 26
+                        name: "shield"
+                        color: Theme.danger
+                    }
+                }
+
+                Text {
+                    text: "Access Restricted"
+                    color: Theme.navyDeep
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 22
+                    font.weight: Font.Bold
+                    horizontalAlignment: Text.AlignHCenter
+                    width: parent.width
+                }
+
+                Text {
+                    text: "Your role (" + accessControl.currentRole + ") does not have permission to open "
+                          + (root.pageInfo.title || "this module") + "."
+                    color: Theme.textMuted
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.textBase
+                    horizontalAlignment: Text.AlignHCenter
+                    width: parent.width
+                    wrapMode: Text.WordWrap
+                }
+
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    height: 40
+                    width: 200
+                    radius: Theme.radiusSm
+                    color: backDashMouse.containsMouse ? Theme.tealDark : Theme.teal
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "Return to Dashboard"
+                        color: Theme.white
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.textBase
+                        font.weight: Font.DemiBold
+                    }
+
+                    MouseArea {
+                        id: backDashMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: navManager.navigateTo("dashboard")
+                    }
+                }
+            }
+        }
+
         // Module Header Card
         Rectangle {
+            visible: root.isAuthorized
             width: parent.width
             height: headerRow.implicitHeight + 52
             radius: Theme.radiusXl
@@ -155,6 +239,7 @@ Flickable {
 
         // Honest Implementation Status Notice + Planned Scope Checklist
         Row {
+            visible: root.isAuthorized
             width: parent.width
             spacing: 16
 
@@ -283,7 +368,7 @@ Flickable {
                     }
 
                     Text {
-                        text: "This project is currently at Phase 1 (Project Foundation). Full database-backed CRUD, validation, search, and interconnected workflows for "
+                        text: "This project is currently at Phase 2B (Supabase Auth & RBAC). Full database-backed CRUD, validation, search, and interconnected workflows for "
                               + (root.pageInfo.title || "this module")
                               + " will be built in " + (root.pageInfo.phase || "a future phase") + "."
                         color: Theme.textMuted

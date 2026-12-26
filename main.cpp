@@ -4,8 +4,11 @@
 #include <QQuickStyle>
 
 #include "api/SupabaseClient.h"
+#include "managers/AccessControl.h"
 #include "managers/AppController.h"
 #include "managers/NavigationManager.h"
+#include "services/AuthService.h"
+#include "services/DashboardService.h"
 #include "utils/AppConfig.h"
 
 int main(int argc, char *argv[])
@@ -23,18 +26,23 @@ int main(int argc, char *argv[])
     // Use the clean Basic style as a base so our custom medical design system applies consistently
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 
-    // Core C++ backend services (owned via parent-child or stack lifetime before engine)
+    // Core C++ backend services (owned via stack lifetime before engine)
     AppConfig appConfig;
     SupabaseClient supabaseClient(&appConfig);
-    NavigationManager navigationManager;
-    AppController appController(&appConfig, &supabaseClient);
+    AuthService authService(&supabaseClient);
+    AccessControl accessControl;
+    NavigationManager navigationManager(&accessControl);
+    DashboardService dashboardService(&supabaseClient);
+    AppController appController(&appConfig, &supabaseClient, &authService, &accessControl, &navigationManager, &dashboardService);
 
     QQmlApplicationEngine engine;
 
-    // Expose C++ controllers to QML
+    // Expose C++ controllers to QML (tokens and AuthService internals remain C++-only)
     engine.rootContext()->setContextProperty(QStringLiteral("appConfig"), &appConfig);
     engine.rootContext()->setContextProperty(QStringLiteral("supabaseClient"), &supabaseClient);
+    engine.rootContext()->setContextProperty(QStringLiteral("accessControl"), &accessControl);
     engine.rootContext()->setContextProperty(QStringLiteral("navManager"), &navigationManager);
+    engine.rootContext()->setContextProperty(QStringLiteral("dashboardService"), &dashboardService);
     engine.rootContext()->setContextProperty(QStringLiteral("appController"), &appController);
 
     // Load the main QML window (compatible across Qt 6.2+ through Qt 6.9+)

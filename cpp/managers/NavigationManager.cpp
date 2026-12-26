@@ -1,4 +1,5 @@
 #include "NavigationManager.h"
+#include "AccessControl.h"
 
 namespace {
 QVariantMap makePage(const QString &id,
@@ -25,16 +26,30 @@ QVariantMap makePage(const QString &id,
 }
 } // namespace
 
-NavigationManager::NavigationManager(QObject *parent)
+NavigationManager::NavigationManager(AccessControl *accessControl, QObject *parent)
     : QObject(parent)
+    , m_accessControl(accessControl)
 {
     buildNavigationCatalog();
+    rebuildFilteredMenus();
+
+    if (m_accessControl) {
+        connect(m_accessControl, &AccessControl::roleChanged, this, [this]() {
+            rebuildFilteredMenus();
+            // Enforce RBAC immediately if the current page is no longer allowed
+            if (!canAccessPage(m_currentPageId)) {
+                m_history.clear();
+                m_currentPageId = QStringLiteral("dashboard");
+                emit currentPageChanged(m_currentPageId);
+            }
+        });
+    }
 }
 
 void NavigationManager::buildNavigationCatalog()
 {
     // All 14 required modules
-    m_allPages = {
+    m_catalogPages = {
         makePage("dashboard", "Dashboard", "Dashboard", "dashboard", "primary", "Core", "Phase 1 & 2",
                  "Centralized hospital overview, key metrics, appointments, and department status.",
                  { "Live KPI counters connected to Supabase PostgreSQL",
@@ -135,16 +150,31 @@ void NavigationManager::buildNavigationCatalog()
     };
 
     m_pageLookup.clear();
+    for (const QVariant &item : m_catalogPages) {
+        const QVariantMap map = item.toMap();
+        m_pageLookup.insert(map.value(QStringLiteral("id")).toString(), map);
+    }
+}
+
+void NavigationManager::rebuildFilteredMenus()
+{
+    m_allPages.clear();
     m_primaryPages.clear();
     QVariantList clinicalItems;
     QVariantList operationsItems;
     QVariantList adminItems;
 
-    for (const QVariant &item : m_allPages) {
+    for (const QVariant &item : m_catalogPages) {
         const QVariantMap map = item.toMap();
         const QString id = map.value(QStringLiteral("id")).toString();
+
+        // Hide navigation items the active role cannot access
+        if (!canAccessPage(id)) {
+            continue;
+        }
+
         const QString groupId = map.value(QStringLiteral("groupId")).toString();
-        m_pageLookup.insert(id, map);
+        m_allPages.append(map);
 
         if (groupId == QLatin1String("primary")) {
             m_primaryPages.append(map);
@@ -166,11 +196,26 @@ void NavigationManager::buildNavigationCatalog()
         return g;
     };
 
-    m_groupedMenus = {
-        makeGroup(QStringLiteral("clinical"), QStringLiteral("Clinical"), QStringLiteral("opd"), clinicalItems),
-        makeGroup(QStringLiteral("operations"), QStringLiteral("Operations"), QStringLiteral("beds"), operationsItems),
-        makeGroup(QStringLiteral("admin"), QStringLiteral("Admin"), QStringLiteral("reports"), adminItems)
-    };
+    m_groupedMenus.clear();
+    if (!clinicalItems.isEmpty()) {
+        m_groupedMenus.append(makeGroup(QStringLiteral("clinical"), QStringLiteral("Clinical"), QStringLiteral("opd"), clinicalItems));
+    }
+    if (!operationsItems.isEmpty()) {
+        m_groupedMenus.append(makeGroup(QStringLiteral("operations"), QStringLiteral("Operations"), QStringLiteral("beds"), operationsItems));
+    }
+    if (!adminItems.isEmpty()) {
+        m_groupedMenus.append(makeGroup(QStringLiteral("admin"), QStringLiteral("Admin"), QStringLiteral("reports"), adminItems));
+    }
+
+    emit navigationChanged();
+}
+
+bool NavigationManager::canAccessPage(const QString &pageId) const
+{
+    if (!m_accessControl) {
+        return true;
+    }
+    return m_accessControl->canAccessPage(pageId);
 }
 
 QVariantMap NavigationManager::currentPageInfo() const
@@ -188,7 +233,19 @@ QVariantMap NavigationManager::pageInfoById(const QString &pageId) const
 
 void NavigationManager::navigateTo(const QString &pageId)
 {
-    if (!m_pageLookup.contains(pageId) || pageId == m_currentPageId) {
+    if (!m_pageLookup.contains(pageId)) {
+        return;
+    }
+
+    // Hard route protection: block unauthorized navigation even if triggered programmatically
+    if (!canAccessPage(pageId)) {
+        const QString title = m_pageLookup.value(pageId).value(QStringLiteral("title")).toString();
+        const QString role = m_accessControl ? m_accessControl->currentRole() : QStringLiteral("Unassigned");
+        emit accessDenied(pageId, title, role);
+        return;
+    }
+
+    if (pageId == m_currentPageId) {
         return;
     }
 
@@ -203,11 +260,14 @@ void NavigationManager::navigateTo(const QString &pageId)
 
 void NavigationManager::goBack()
 {
-    if (m_history.isEmpty()) {
-        return;
+    while (!m_history.isEmpty()) {
+        const QString previous = m_history.takeLast();
+        if (canAccessPage(previous)) {
+            m_currentPageId = previous;
+            emit currentPageChanged(m_currentPageId);
+            return;
+        }
     }
-    m_currentPageId = m_history.takeLast();
-    emit currentPageChanged(m_currentPageId);
 }
 
 void NavigationManager::resetToDashboard()

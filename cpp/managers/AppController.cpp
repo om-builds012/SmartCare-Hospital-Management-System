@@ -1,27 +1,30 @@
 #include "AppController.h"
+#include "AccessControl.h"
+#include "NavigationManager.h"
 #include "../api/SupabaseClient.h"
+#include "../services/AuthService.h"
+#include "../services/DashboardService.h"
 #include "../utils/AppConfig.h"
 
 #include <QDateTime>
-#include <QRegularExpression>
 #include <QVariantMap>
 
 AppController::AppController(AppConfig *config,
                              SupabaseClient *supabase,
+                             AuthService *authService,
+                             AccessControl *accessControl,
+                             NavigationManager *navigationManager,
+                             DashboardService *dashboardService,
                              QObject *parent)
     : QObject(parent)
     , m_config(config)
     , m_supabase(supabase)
+    , m_authService(authService)
+    , m_accessControl(accessControl)
+    , m_navigationManager(navigationManager)
+    , m_dashboardService(dashboardService)
 {
-    m_availableRoles = {
-        QStringLiteral("Admin"),
-        QStringLiteral("Doctor"),
-        QStringLiteral("Receptionist"),
-        QStringLiteral("Nurse"),
-        QStringLiteral("Lab Technician"),
-        QStringLiteral("Pharmacist"),
-        QStringLiteral("Accountant")
-    };
+    m_availableRoles = AccessControl::supportedRoles();
 
     buildStaticReferenceData();
     seedSystemNotifications();
@@ -32,10 +35,90 @@ AppController::AppController(AppConfig *config,
                 this, &AppController::addSystemNotification);
     }
 
+    if (m_navigationManager) {
+        connect(m_navigationManager, &NavigationManager::accessDenied,
+                this, [this](const QString &, const QString &pageTitle, const QString &role) {
+            emit toastRequested(
+                QStringLiteral("Access Restricted"),
+                QStringLiteral("Role '%1' does not have permission to open %2.").arg(role, pageTitle),
+                QStringLiteral("danger")
+            );
+        });
+
+        // Auto-refresh live dashboard whenever the user navigates back to it
+        connect(m_navigationManager, &NavigationManager::currentPageChanged,
+                this, [this](const QString &pageId) {
+            if (pageId == QLatin1String("dashboard") && m_isRealAuth && m_dashboardService) {
+                m_dashboardService->refresh();
+            }
+        });
+    }
+
+    if (m_authService) {
+        connect(m_authService, &AuthService::stateChanged,
+                this, &AppController::authStateChanged);
+
+        connect(m_authService, &AuthService::signInSucceeded,
+                this, [this](const AuthService::AuthenticatedProfile &profile) {
+            clearError();
+            if (m_accessControl) {
+                m_accessControl->setRole(profile.role);
+            }
+            m_currentUserName = profile.fullName;
+            m_currentUserEmail = profile.email;
+            m_currentUserRole = m_accessControl ? m_accessControl->currentRole() : profile.role;
+            m_userDepartmentId = profile.departmentId;
+            if (m_navigationManager) {
+                m_navigationManager->resetToDashboard();
+            }
+
+            m_isAuthenticated = true;
+            m_isRealAuth = true;
+            m_isPreviewMode = false;
+
+            if (m_dashboardService) {
+                m_dashboardService->setSessionContext(m_currentUserRole, profile.userId, true);
+            }
+
+            emit sessionChanged();
+            addSystemNotification(
+                QStringLiteral("Signed In via Supabase"),
+                QStringLiteral("Authenticated as %1 (%2). Loaded %3 accessible modules.")
+                    .arg(m_currentUserName, m_currentUserRole)
+                    .arg(m_accessControl ? m_accessControl->allowedPageCount() : 0),
+                QStringLiteral("success")
+            );
+        });
+
+        connect(m_authService, &AuthService::signInFailed,
+                this, [this](const QString &errorMessage) {
+            setError(errorMessage);
+        });
+
+        connect(m_authService, &AuthService::signedOut,
+                this, [this](const QString &reason) {
+            clearLocalSession();
+            if (!reason.isEmpty()) {
+                setError(reason);
+                emit toastRequested(QStringLiteral("Session Ended"), reason, QStringLiteral("warning"));
+            }
+        });
+    }
+
     // Update live clock every 15 seconds (efficient & responsive)
     m_clockTimer.setInterval(15000);
     connect(&m_clockTimer, &QTimer::timeout, this, &AppController::updateClock);
     m_clockTimer.start();
+}
+
+bool AppController::isAuthBusy() const
+{
+    return m_authService ? m_authService->isBusy() : false;
+}
+
+QString AppController::authStatusMessage() const
+{
+    return m_authService ? m_authService->statusMessage() : QString();
 }
 
 QString AppController::appVersion() const
@@ -88,17 +171,19 @@ void AppController::seedSystemNotifications()
 
     m_notifications = {
         makeNote(
-            QStringLiteral("Phase 1 Foundation Ready"),
-            QStringLiteral("Top navigation, theme system, login screen, and dashboard shell are active."),
-            QStringLiteral("System"),
+            QStringLiteral("Phase 2B Auth & RBAC Active"),
+            QStringLiteral("Supabase email/password login, token refresh, profile role lookup, and RBAC route guards are enabled."),
+            QStringLiteral("Stage B"),
             QStringLiteral("success"),
             true
         ),
         makeNote(
-            QStringLiteral("Database Not Connected"),
-            QStringLiteral("Live hospital metrics will load once Supabase PostgreSQL is connected in Phase 2."),
-            QStringLiteral("Phase 2"),
-            QStringLiteral("warning"),
+            m_config && m_config->isConfigured()
+                ? QStringLiteral("Supabase Config Loaded")
+                : QStringLiteral("Supabase Config Missing"),
+            m_config ? m_config->statusMessage() : QStringLiteral("Add config/supabase.json to sign in with Supabase Auth."),
+            QStringLiteral("Config"),
+            m_config && m_config->isConfigured() ? QStringLiteral("info") : QStringLiteral("warning"),
             true
         ),
         makeNote(
@@ -148,11 +233,11 @@ void AppController::buildStaticReferenceData()
 
     m_roadmapPhases = {
         makePhase("Phase 1", "Project Foundation & UI Shell", "Completed"),
-        makePhase("Phase 2", "Supabase Schema, Auth & RLS", "Next"),
-        makePhase("Phase 3", "Patients, Doctors, Appointments & OPD", "Planned"),
-        makePhase("Phase 4", "IPD, Emergency, Beds, Lab & Pharmacy", "Planned"),
-        makePhase("Phase 5", "Billing, Staff & Reports Analytics", "Planned"),
-        makePhase("Phase 6", "Polish, Security Audit & Testing", "Planned")
+        makePhase("Phase 2A", "Supabase Config & REST Client", "Completed"),
+        makePhase("Phase 2B", "Supabase Auth & RBAC", "Completed"),
+        makePhase("Phase 2C", "Live Dashboard KPI Integration", "In Progress"),
+        makePhase("Phase 2D–E", "Patients, Doctors & Appointments", "Next"),
+        makePhase("Phase 2F", "Clinical, Ops, Billing & Reports", "Planned")
     };
 }
 
@@ -181,79 +266,92 @@ void AppController::clearError()
     }
 }
 
-bool AppController::signInPreview(const QString &email,
-                                  const QString &password,
-                                  const QString &selectedRole)
+void AppController::signInWithSupabase(const QString &email, const QString &password)
 {
     clearError();
-    const QString trimmedEmail = email.trimmed();
-
-    static const QRegularExpression emailRegex(
-        QStringLiteral("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
-    );
-
-    if (trimmedEmail.isEmpty() || !emailRegex.match(trimmedEmail).hasMatch()) {
-        setError(QStringLiteral("Please enter a valid email address."));
-        return false;
+    if (!m_config || !m_config->isConfigured()) {
+        if (m_config) {
+            m_config->reload();
+        }
+    }
+    if (!m_config || !m_config->isConfigured()) {
+        setError(m_config
+                     ? m_config->statusMessage()
+                     : QStringLiteral("Supabase configuration is missing."));
+        return;
     }
 
-    if (password.length() < 6) {
-        setError(QStringLiteral("Password must be at least 6 characters long."));
-        return false;
+    if (!m_authService) {
+        setError(QStringLiteral("Authentication service is unavailable."));
+        return;
     }
 
-    // Derive a friendly display name from the email prefix
-    QString rawName = trimmedEmail.section(QLatin1Char('@'), 0, 0);
-    rawName.replace(QLatin1Char('.'), QLatin1Char(' '));
-    rawName.replace(QLatin1Char('_'), QLatin1Char(' '));
-    if (!rawName.isEmpty()) {
-        rawName[0] = rawName[0].toUpper();
-    }
-
-    m_currentUserEmail = trimmedEmail;
-    m_currentUserName = rawName.isEmpty() ? QStringLiteral("Preview User") : rawName;
-    m_currentUserRole = m_availableRoles.contains(selectedRole)
-        ? selectedRole
-        : QStringLiteral("Admin");
-    m_isAuthenticated = true;
-    m_isPreviewMode = true;
-
-    emit sessionChanged();
-    emit toastRequested(
-        QStringLiteral("Entered UI Preview Mode"),
-        QStringLiteral("Supabase Auth will validate real accounts in Phase 2."),
-        QStringLiteral("info")
-    );
-    return true;
+    m_authService->signIn(email, password);
 }
 
 void AppController::enterUiPreview(const QString &selectedRole)
 {
     clearError();
-    m_currentUserRole = m_availableRoles.contains(selectedRole)
-        ? selectedRole
-        : QStringLiteral("Admin");
+    // Ensure no stale real auth token remains active during offline preview
+    if (m_authService && m_authService->hasActiveSession()) {
+        m_authService->signOut();
+    }
+
+    if (m_accessControl) {
+        m_accessControl->setRole(selectedRole);
+    }
+    m_currentUserRole = m_accessControl ? m_accessControl->currentRole() : QStringLiteral("Unassigned");
     m_currentUserName = QStringLiteral("UI Preview (%1)").arg(m_currentUserRole);
     m_currentUserEmail = QStringLiteral("preview@smartcare.local");
+    m_userDepartmentId.clear();
     m_isAuthenticated = true;
+    m_isRealAuth = false;
     m_isPreviewMode = true;
+
+    if (m_navigationManager) {
+        m_navigationManager->resetToDashboard();
+    }
+
+    if (m_dashboardService) {
+        m_dashboardService->setSessionContext(m_currentUserRole, QString(), false);
+    }
 
     emit sessionChanged();
     emit toastRequested(
-        QStringLiteral("Phase 1 UI Preview"),
-        QStringLiteral("No real database is connected yet. KPI cards intentionally show '--'."),
+        QStringLiteral("Development Preview Mode"),
+        QStringLiteral("Not signed in to Supabase Auth. Viewing RBAC layout for role '%1'.").arg(m_currentUserRole),
         QStringLiteral("warning")
     );
+}
+
+void AppController::clearLocalSession()
+{
+    if (m_dashboardService) {
+        m_dashboardService->clear();
+    }
+    if (m_accessControl) {
+        m_accessControl->clearRole();
+    }
+    if (m_navigationManager) {
+        m_navigationManager->resetToDashboard();
+    }
+    m_isAuthenticated = false;
+    m_isRealAuth = false;
+    m_isPreviewMode = false;
+    m_currentUserName.clear();
+    m_currentUserEmail.clear();
+    m_currentUserRole = QStringLiteral("Unassigned");
+    m_userDepartmentId.clear();
+    emit sessionChanged();
 }
 
 void AppController::signOut()
 {
     clearError();
-    m_isAuthenticated = false;
-    m_isPreviewMode = false;
-    m_currentUserName.clear();
-    m_currentUserEmail.clear();
-    emit sessionChanged();
+    if (m_isRealAuth && m_authService) {
+        m_authService->signOut();
+    }
+    clearLocalSession();
 }
 
 void AppController::markAllNotificationsRead()

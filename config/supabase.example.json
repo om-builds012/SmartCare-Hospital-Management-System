@@ -1,0 +1,6 @@
+{
+  "_comment": "Copy this file to config/supabase.json and fill in your Supabase project values. NEVER put a service_role or sb_secret_ key here!",
+  "supabase_url": "https://YOUR_PROJECT_ID.supabase.co",
+  "supabase_publishable_key": "sb_publishable_YOUR_KEY_HERE",
+  "request_timeout_ms": 15000
+}

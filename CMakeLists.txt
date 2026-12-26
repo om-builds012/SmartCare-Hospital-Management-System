@@ -48,8 +48,15 @@ set(SMARTCARE_CPP_SOURCES
     main.cpp
     cpp/utils/AppConfig.h
     cpp/utils/AppConfig.cpp
+    cpp/api/SupabaseTypes.h
     cpp/api/SupabaseClient.h
     cpp/api/SupabaseClient.cpp
+    cpp/services/AuthService.h
+    cpp/services/AuthService.cpp
+    cpp/services/DashboardService.h
+    cpp/services/DashboardService.cpp
+    cpp/managers/AccessControl.h
+    cpp/managers/AccessControl.cpp
     cpp/managers/NavigationManager.h
     cpp/managers/NavigationManager.cpp
     cpp/managers/AppController.h
@@ -122,6 +129,7 @@ endif()
 set_target_properties(SmartCare PROPERTIES
     WIN32_EXECUTABLE $<CONFIG:Release>
     MACOSX_BUNDLE TRUE
+    OUTPUT_NAME "SmartCare_Updated"
 )
 
 # Copy example config next to executable for easy beginner reference
