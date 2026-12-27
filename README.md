@@ -1,3 +1,5 @@
+CODETECH INTERN ID = CIS1282
+
 # SmartCare – Integrated Hospital Management System
 
 A desktop hospital management system built with C++17, Qt 6 (Qt Quick/QML) and Supabase. Phase 2 (modules 2D–2J) is implemented.
