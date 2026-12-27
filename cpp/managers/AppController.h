@@ -57,6 +57,7 @@ public:
     bool isAuthBusy() const;
     QString authStatusMessage() const;
     QString currentUserName() const { return m_currentUserName; }
+    QString currentUserId() const { return m_currentUserId; } // C++ only
     QString currentUserEmail() const { return m_currentUserEmail; }
     QString currentUserRole() const { return m_currentUserRole; }
     QString userDepartmentId() const { return m_userDepartmentId; }
@@ -64,7 +65,7 @@ public:
     QString currentTimeText() const { return m_currentTimeText; }
     QString greetingText() const { return m_greetingText; }
     QString appVersion() const;
-    QString currentPhaseLabel() const { return QStringLiteral("Phase 2 · Stage C – Live Dashboard"); }
+    QString currentPhaseLabel() const { return QStringLiteral("Hospital Management"); }
     bool hasQuick3D() const;
     QStringList availableRoles() const { return m_availableRoles; }
     QVariantList notifications() const { return m_notifications; }
@@ -120,6 +121,7 @@ private:
     bool m_isAuthenticated = false;
     bool m_isRealAuth = false;
     bool m_isPreviewMode = false;
+    QString m_currentUserId;
     QString m_currentUserName;
     QString m_currentUserEmail;
     QString m_currentUserRole = QStringLiteral("Unassigned");

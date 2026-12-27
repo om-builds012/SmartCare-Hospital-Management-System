@@ -9,6 +9,9 @@
 #include "managers/NavigationManager.h"
 #include "services/AuthService.h"
 #include "services/DashboardService.h"
+#include "services/ModuleService.h"
+#include "services/PatientService.h"
+#include "services/PatientRecordService.h"
 #include "utils/AppConfig.h"
 
 int main(int argc, char *argv[])
@@ -34,6 +37,15 @@ int main(int argc, char *argv[])
     NavigationManager navigationManager(&accessControl);
     DashboardService dashboardService(&supabaseClient);
     AppController appController(&appConfig, &supabaseClient, &authService, &accessControl, &navigationManager, &dashboardService);
+    PatientService patientService(&supabaseClient);
+    ModuleService moduleService(&supabaseClient);
+    PatientRecordService patientRecord(&supabaseClient);
+    // Keep patient data in step with sign-in, sign-out and role changes
+    QObject::connect(&appController, &AppController::sessionChanged, &patientService, [&]() {
+        patientService.setSession(appController.currentUserRole(), appController.isRealAuth());
+        patientRecord.setSession(appController.currentUserRole(), appController.isRealAuth());
+        moduleService.setSession(appController.currentUserRole(), appController.currentUserId(), appController.isRealAuth());
+    });
 
     QQmlApplicationEngine engine;
 
@@ -44,6 +56,9 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("navManager"), &navigationManager);
     engine.rootContext()->setContextProperty(QStringLiteral("dashboardService"), &dashboardService);
     engine.rootContext()->setContextProperty(QStringLiteral("appController"), &appController);
+    engine.rootContext()->setContextProperty(QStringLiteral("patientService"), &patientService);
+    engine.rootContext()->setContextProperty(QStringLiteral("moduleService"), &moduleService);
+    engine.rootContext()->setContextProperty(QStringLiteral("patientRecord"), &patientRecord);
 
     // Load the main QML window (compatible across Qt 6.2+ through Qt 6.9+)
     const QUrl url(QStringLiteral("qrc:/SmartCare/main.qml"));

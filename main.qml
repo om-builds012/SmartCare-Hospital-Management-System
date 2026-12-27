@@ -14,7 +14,7 @@ ApplicationWindow {
     height: 820
     minimumWidth: 1024
     minimumHeight: 680
-    title: "SmartCare – Integrated Hospital Management System (Phase 2C)"
+    title: "SmartCare – Integrated Hospital Management System"
     color: Theme.bgPage
 
     // Toast notification state
@@ -82,11 +82,19 @@ ApplicationWindow {
                 Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
             }
 
-            ModulePlaceholderPage {
+            PatientsPage {
                 anchors.fill: parent
-                visible: navManager.currentPageId !== "dashboard"
+                visible: navManager.currentPageId === "patients"
                 opacity: visible ? 1.0 : 0.0
-                pageInfo: navManager.currentPageInfo
+                Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
+            }
+
+            ModulePage {
+                anchors.fill: parent
+                visible: navManager.currentPageId !== "dashboard" && navManager.currentPageId !== "patients"
+                opacity: visible ? 1.0 : 0.0
+                pageId: navManager.currentPageId
+                title: navManager.currentPageInfo.title || ""
                 Behavior on opacity { NumberAnimation { duration: Theme.animFast } }
             }
         }

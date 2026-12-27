@@ -10,7 +10,7 @@ Rectangle {
     id: root
     property string label: "Metric"
     property string valueText: "--"
-    property string caption: "Awaiting Supabase (Phase 2)"
+    property string caption: ""
     property string iconName: "dashboard"
     property color accentColor: Theme.teal
     property string badgeText: "Offline"

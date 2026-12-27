@@ -96,7 +96,7 @@ void DashboardService::buildCardsForRole(const QString &role, bool loadingState,
             { "current_admissions", "Currently Admitted Patients", "Table: admissions", "ipd", "#2563EB", "ipd" },
             { "available_beds", "Available Beds", "Table: beds (available)", "beds", "#10B981", "beds" },
             { "occupied_beds", "Occupied Beds", "Table: beds (occupied)", "emergency", "#EF4444", "beds" },
-            { "pending_lab_orders", "Pending Lab Orders", "Table: lab_orders (pending)", "laboratory", "#0891B2", "laboratory" },
+            { "pending_lab_orders", "Pending Lab Orders", "Table: lab_orders (requested)", "laboratory", "#0891B2", "laboratory" },
             { "total_revenue", "Total Revenue", "Completed payments sum", "billing", "#0D9488", "billing" }
         };
     } else if (role == QLatin1String("Doctor")) {
@@ -125,7 +125,7 @@ void DashboardService::buildCardsForRole(const QString &role, bool loadingState,
     } else if (role == QLatin1String("Lab Technician")) {
         m_roleDashboardTitle = QStringLiteral("Laboratory Queue Overview");
         specs = {
-            { "lab_pending", "Pending Lab Orders", "Status: pending", "laboratory", "#F59E0B", "laboratory" },
+            { "lab_pending", "Pending Lab Orders", "Status: requested", "laboratory", "#F59E0B", "laboratory" },
             { "lab_processing", "Processing Lab Orders", "Status: processing", "laboratory", "#0284C7", "laboratory" },
             { "lab_completed", "Completed Lab Orders", "Status: completed", "laboratory", "#10B981", "laboratory" }
         };
@@ -534,7 +534,7 @@ void DashboardService::loadAdminDashboard(int generation)
                     QStringLiteral("Live count from doctors"));
 
     fetchExactCount(generation, QStringLiteral("appointments_today"),
-                    QStringLiteral("appointments"), todayDateQuery(QStringLiteral("appointment_date")),
+                    QStringLiteral("appointments"), todayTimestampRangeQuery(QStringLiteral("appointment_date")),
                     QStringLiteral("Scheduled for %1").arg(QDate::currentDate().toString(Qt::ISODate)));
 
     QUrlQuery admittedFilter;
@@ -556,7 +556,7 @@ void DashboardService::loadAdminDashboard(int generation)
                     QStringLiteral("Occupied beds (status=occupied)"));
 
     QUrlQuery pendingLabFilter;
-    pendingLabFilter.addQueryItem(QStringLiteral("status"), QStringLiteral("eq.pending"));
+    pendingLabFilter.addQueryItem(QStringLiteral("status"), QStringLiteral("eq.requested"));
     fetchExactCount(generation, QStringLiteral("pending_lab_orders"),
                     QStringLiteral("lab_orders"), pendingLabFilter,
                     QStringLiteral("Pending orders in lab_orders"));
@@ -570,7 +570,7 @@ void DashboardService::loadAdminDashboard(int generation)
 
 void DashboardService::loadDoctorDashboard(int generation, const QString &doctorId)
 {
-    QUrlQuery apptToday = todayDateQuery(QStringLiteral("appointment_date"));
+    QUrlQuery apptToday = todayTimestampRangeQuery(QStringLiteral("appointment_date"));
     apptToday.addQueryItem(QStringLiteral("doctor_id"), QStringLiteral("eq.") + doctorId);
     fetchExactCount(generation, QStringLiteral("doc_appointments_today"),
                     QStringLiteral("appointments"), apptToday,
@@ -580,7 +580,7 @@ void DashboardService::loadDoctorDashboard(int generation, const QString &doctor
 
     QUrlQuery pendingLabs;
     pendingLabs.addQueryItem(QStringLiteral("doctor_id"), QStringLiteral("eq.") + doctorId);
-    pendingLabs.addQueryItem(QStringLiteral("status"), QStringLiteral("eq.pending"));
+    pendingLabs.addQueryItem(QStringLiteral("status"), QStringLiteral("eq.requested"));
     fetchExactCount(generation, QStringLiteral("doc_pending_labs"),
                     QStringLiteral("lab_orders"), pendingLabs,
                     QStringLiteral("Your pending lab orders"));
@@ -599,7 +599,7 @@ void DashboardService::loadReceptionistDashboard(int generation)
                     QStringLiteral("Live count from patients"));
 
     fetchExactCount(generation, QStringLiteral("appointments_today"),
-                    QStringLiteral("appointments"), todayDateQuery(QStringLiteral("appointment_date")),
+                    QStringLiteral("appointments"), todayTimestampRangeQuery(QStringLiteral("appointment_date")),
                     QStringLiteral("Scheduled for %1").arg(QDate::currentDate().toString(Qt::ISODate)));
 
     fetchExactCount(generation, QStringLiteral("registrations_today"),
@@ -637,7 +637,7 @@ void DashboardService::loadNurseDashboard(int generation)
 void DashboardService::loadLabTechDashboard(int generation)
 {
     QUrlQuery pending;
-    pending.addQueryItem(QStringLiteral("status"), QStringLiteral("eq.pending"));
+    pending.addQueryItem(QStringLiteral("status"), QStringLiteral("eq.requested"));
     fetchExactCount(generation, QStringLiteral("lab_pending"),
                     QStringLiteral("lab_orders"), pending,
                     QStringLiteral("Orders awaiting processing"));

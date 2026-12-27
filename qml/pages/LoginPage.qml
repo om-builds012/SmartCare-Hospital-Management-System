@@ -181,7 +181,7 @@ Item {
                         spacing: 6
 
                         StatusBadge {
-                            text: "Phase 2B · Supabase Auth"
+                            text: "Secure sign-in"
                             variant: "teal"
                             showDot: true
                         }

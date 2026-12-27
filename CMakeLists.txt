@@ -55,6 +55,14 @@ set(SMARTCARE_CPP_SOURCES
     cpp/services/AuthService.cpp
     cpp/services/DashboardService.h
     cpp/services/DashboardService.cpp
+    cpp/services/ModuleSpecs.h
+    cpp/services/ModuleSpecs.cpp
+    cpp/services/ModuleService.h
+    cpp/services/ModuleService.cpp
+    cpp/services/PatientService.h
+    cpp/services/PatientService.cpp
+    cpp/services/PatientRecordService.h
+    cpp/services/PatientRecordService.cpp
     cpp/managers/AccessControl.h
     cpp/managers/AccessControl.cpp
     cpp/managers/NavigationManager.h
@@ -74,7 +82,10 @@ set(SMARTCARE_QML_FILES
     qml/components/Hero2DFallback.qml
     qml/pages/LoginPage.qml
     qml/pages/DashboardPage.qml
-    qml/pages/ModulePlaceholderPage.qml
+    qml/pages/PatientsPage.qml
+    qml/components/AppButton.qml
+    qml/pages/ModulePage.qml
+    qml/pages/PatientPanel.qml
     qml/dialogs/ConfirmDialog.qml
 )
 

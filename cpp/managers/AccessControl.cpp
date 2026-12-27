@@ -108,10 +108,10 @@ void AccessControl::applyPolicyForRole(const QString &canonicalRole)
     } else if (canonicalRole == QLatin1String("Doctor")) {
         m_allowedPages = {
             "dashboard", "patients", "doctors", "appointments", "departments",
-            "opd", "ipd", "emergency", "laboratory", "pharmacy", "beds"
+            "opd", "ipd", "emergency", "laboratory", "beds"
         };
         m_allowedActions = {
-            "patients.view", "patients.edit", "appointments.view",
+            "patients.view", "appointments.view",
             "appointments.update_status", "opd.manage", "ipd.manage",
             "emergency.manage", "lab.view", "lab.request", "pharmacy.view",
             "prescriptions.create", "beds.view"
@@ -119,25 +119,25 @@ void AccessControl::applyPolicyForRole(const QString &canonicalRole)
         m_permissionSummary = QStringLiteral("Clinical access: patients, appointments, OPD/IPD, emergency, labs, prescriptions, beds.");
     } else if (canonicalRole == QLatin1String("Receptionist")) {
         m_allowedPages = {
-            "dashboard", "patients", "doctors", "appointments", "departments",
-            "opd", "emergency", "beds", "billing"
+            "dashboard", "patients", "doctors", "appointments", "ipd", "departments",
+            "emergency", "beds", 
         };
         m_allowedActions = {
             "patients.view", "patients.create", "patients.edit",
             "appointments.view", "appointments.create", "appointments.update_status",
-            "emergency.register", "beds.view", "billing.view", "billing.manage"
+            "emergency.register", "beds.view"
         };
-        m_permissionSummary = QStringLiteral("Front-desk access: patient registration, appointments, triage intake, beds & desk billing.");
+        m_permissionSummary = QStringLiteral("Front-desk access: patient registration, appointments, triage intake, beds and admissions.");
     } else if (canonicalRole == QLatin1String("Nurse")) {
         m_allowedPages = {
             "dashboard", "patients", "doctors", "appointments", "departments",
-            "opd", "ipd", "emergency", "laboratory", "beds"
+            "ipd", "emergency", "laboratory", "beds"
         };
         m_allowedActions = {
             "patients.view", "appointments.view", "opd.view", "ipd.manage",
             "emergency.manage", "lab.view", "beds.view", "beds.allocate"
         };
-        m_permissionSummary = QStringLiteral("Nursing access: patients, OPD/IPD care, emergency, lab viewing, and bed allocation.");
+        m_permissionSummary = QStringLiteral("Nursing access: patients, IPD care, emergency, lab viewing, and bed allocation.");
     } else if (canonicalRole == QLatin1String("Lab Technician")) {
         m_allowedPages = {
             "dashboard", "patients", "departments", "laboratory"
@@ -148,12 +148,12 @@ void AccessControl::applyPolicyForRole(const QString &canonicalRole)
         m_permissionSummary = QStringLiteral("Laboratory access: diagnostic orders, sample status, and result entry.");
     } else if (canonicalRole == QLatin1String("Pharmacist")) {
         m_allowedPages = {
-            "dashboard", "patients", "departments", "pharmacy", "billing"
+            "dashboard", "patients", "departments", "pharmacy", 
         };
         m_allowedActions = {
-            "patients.view", "pharmacy.view", "pharmacy.dispense", "billing.view"
+            "patients.view", "pharmacy.view", "pharmacy.dispense"
         };
-        m_permissionSummary = QStringLiteral("Pharmacy access: inventory, prescriptions dispensing, and pharmacy billing view.");
+        m_permissionSummary = QStringLiteral("Pharmacy access: prescription dispensing.");
     } else if (canonicalRole == QLatin1String("Accountant")) {
         m_allowedPages = {
             "dashboard", "patients", "departments", "billing", "reports"

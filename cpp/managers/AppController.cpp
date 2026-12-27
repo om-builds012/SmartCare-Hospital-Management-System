@@ -75,6 +75,7 @@ AppController::AppController(AppConfig *config,
             m_isAuthenticated = true;
             m_isRealAuth = true;
             m_isPreviewMode = false;
+            m_currentUserId = profile.userId;
 
             if (m_dashboardService) {
                 m_dashboardService->setSessionContext(m_currentUserRole, profile.userId, true);
@@ -171,9 +172,9 @@ void AppController::seedSystemNotifications()
 
     m_notifications = {
         makeNote(
-            QStringLiteral("Phase 2B Auth & RBAC Active"),
+            QStringLiteral("Secure sign-in enabled"),
             QStringLiteral("Supabase email/password login, token refresh, profile role lookup, and RBAC route guards are enabled."),
-            QStringLiteral("Stage B"),
+            QStringLiteral("Security"),
             QStringLiteral("success"),
             true
         ),
@@ -223,22 +224,8 @@ void AppController::buildStaticReferenceData()
         makeDept("Emergency Medicine", "EMER", "#DC2626")
     };
 
-    auto makePhase = [](const QString &num, const QString &title, const QString &status) {
-        QVariantMap p;
-        p.insert(QStringLiteral("phase"), num);
-        p.insert(QStringLiteral("title"), title);
-        p.insert(QStringLiteral("status"), status);
-        return p;
-    };
 
-    m_roadmapPhases = {
-        makePhase("Phase 1", "Project Foundation & UI Shell", "Completed"),
-        makePhase("Phase 2A", "Supabase Config & REST Client", "Completed"),
-        makePhase("Phase 2B", "Supabase Auth & RBAC", "Completed"),
-        makePhase("Phase 2C", "Live Dashboard KPI Integration", "In Progress"),
-        makePhase("Phase 2D–E", "Patients, Doctors & Appointments", "Next"),
-        makePhase("Phase 2F", "Clinical, Ops, Billing & Reports", "Planned")
-    };
+    m_roadmapPhases = {};
 }
 
 int AppController::unreadNotificationCount() const
@@ -338,6 +325,7 @@ void AppController::clearLocalSession()
     m_isAuthenticated = false;
     m_isRealAuth = false;
     m_isPreviewMode = false;
+    m_currentUserId.clear();
     m_currentUserName.clear();
     m_currentUserEmail.clear();
     m_currentUserRole = QStringLiteral("Unassigned");
